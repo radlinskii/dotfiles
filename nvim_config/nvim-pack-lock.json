@@ -4,10 +4,6 @@
       "rev": "764cb9e230ac64c22074085a89dfc2b59ef42ea0",
       "src": "https://github.com/goolord/alpha-nvim"
     },
-    "auto-dark-mode.nvim": {
-      "rev": "2b16a24c202892e61fca7df4d2d7c4c872a44165",
-      "src": "https://github.com/f-person/auto-dark-mode.nvim"
-    },
     "auto-session": {
       "rev": "02a5588f677970a9bc784115c62bef9e5855499b",
       "src": "https://github.com/rmagatti/auto-session"
@@ -61,17 +57,9 @@
       "rev": "8557434b285217fd0e284da252638567cebb3240",
       "src": "https://github.com/kdheepak/lazygit.nvim"
     },
-    "live-server.nvim": {
-      "rev": "4cb5c94a84cc653e0b32e0c9aed95465a36fc94d",
-      "src": "https://github.com/selimacerbas/live-server.nvim"
-    },
     "lualine.nvim": {
       "rev": "221ce6b2d999187044529f49da6554a92f740a96",
       "src": "https://github.com/nvim-lualine/lualine.nvim"
-    },
-    "markdown_preview": {
-      "rev": "ea65117cba18469d65d876fcb7c14fc740b748b4",
-      "src": "https://github.com/selimacerbas/markdown-preview.nvim"
     },
     "mason-lspconfig.nvim": {
       "rev": "761d376b5fbe6b21f659432ffadc1205c660176c",
@@ -140,10 +128,6 @@
       "rev": "6382540b2ae5de6c793d4aa2e3fe6dbb518505ec",
       "src": "https://github.com/s1n7ax/nvim-window-picker"
     },
-    "opencode.nvim": {
-      "rev": "4851ae503585dc5142ad66a98e8952a74e1f7b3a",
-      "src": "https://github.com/nickjvandyke/opencode.nvim"
-    },
     "plenary.nvim": {
       "rev": "74b06c6c75e4eeb3108ec01852001636d85a932b",
       "src": "https://github.com/nvim-lua/plenary.nvim"
@@ -151,11 +135,6 @@
     "rainbow-delimiters.nvim": {
       "rev": "65734f76783705255d9ede8a6e4692e1572801a5",
       "src": "https://github.com/hiphish/rainbow-delimiters.nvim"
-    },
-    "rustaceanvim": {
-      "rev": "f1039ea55136c9994624f4f7c9c4aa1cb3e613e8",
-      "src": "https://github.com/mrcjkb/rustaceanvim",
-      "version": "9.0.0 - 10.0.0"
     },
     "snacks.nvim": {
       "rev": "c3c86b1f7bd0b5da81f04d6a36b137ae50f2f44e",
