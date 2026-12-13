@@ -165,6 +165,30 @@ log "apt update"
 "${APT[@]}" update
 apt_install_available ca-certificates curl git tar gzip
 
+# ---------------------------------------------------------------- 1b. locale
+step "Locale"
+# `pct enter` passes the host's LANG=en_US.UTF-8 into the container, but Debian LXC templates
+# only have C.UTF-8, so programs warn at shell start (e.g. "manpath: can't set the locale" from nvm).
+# Only generates the locale; the container's default (/etc/default/locale) is left alone.
+WANT_LOCALE=en_US.UTF-8
+has_locale() { locale -a 2>/dev/null | grep -qiE '^en_US\.utf-?8$'; }
+if has_locale; then
+    ok "$WANT_LOCALE available"
+else
+    apt_install_available locales
+    log "generating $WANT_LOCALE"
+    if grep -qE "^# *$WANT_LOCALE UTF-8" /etc/locale.gen 2>/dev/null; then
+        # Debian: enable the line in /etc/locale.gen, locale-gen builds everything listed there
+        $SUDO sed -i -E "s/^# *($WANT_LOCALE UTF-8)/\1/" /etc/locale.gen
+        $SUDO locale-gen >/dev/null
+    else
+        # Ubuntu: locale-gen takes the name
+        $SUDO locale-gen "$WANT_LOCALE" >/dev/null
+    fi
+    if has_locale; then ok "$WANT_LOCALE generated"
+    else warn "$WANT_LOCALE still missing after locale-gen (locale -a)"; fi
+fi
+
 # ---------------------------------------------------------------- 2. clone / update repo
 step "Dotfiles repo"
 REPO_DIR="$HOME/dotfiles"
