@@ -64,6 +64,16 @@ apt_install_available() {
     [ ${#installed[@]} -eq 0 ] || ok "already installed: ${installed[*]}"
     [ ${#missing[@]} -eq 0 ]   || warn "not in apt on this release, skipped: ${missing[*]}"
     if [ ${#to_install[@]} -gt 0 ]; then
+        # apt-get -y would also agree to remove packages to resolve a conflict, which on a
+        # Proxmox host could take out something important. Simulate first, stop if anything goes.
+        local removals
+        removals=$("${APT[@]}" -s install --no-install-recommends "${to_install[@]}" \
+            | awk '/^Remv /{print $2}' | tr '\n' ' ')
+        if [ -n "$removals" ]; then
+            printf '\033[1;31m!! installing %s would remove: %s\033[0m\n' "${to_install[*]}" "$removals" >&2
+            echo "Stopped, nothing installed. Check with: apt-get -s install ${to_install[*]}" >&2
+            exit 1
+        fi
         log "installing: ${to_install[*]}"
         "${APT[@]}" install --no-install-recommends "${to_install[@]}"
         ok "installed: ${to_install[*]}"
