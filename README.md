@@ -91,6 +91,23 @@ pct exec $CT_ID -- sh -c "CT_ID=$CT_ID PROXMOX_HOST=$(hostname) bash /root/setup
 
 > `pct push` copies files from the Proxmox host directly into the container's filesystem through the Proxmox API. `pct exec` runs commands inside the container.
 
+## Linux servers and containers (`linux-setup.sh`)
+
+`linux-setup.sh` sets up my shell on Debian/Ubuntu machines (zsh + these configs, oh-my-zsh, nvim, fzf, lazygit, ripgrep, nvm/Node, the `en_US.UTF-8` locale). It clones the `proxmox` branch to `~/dotfiles` and symlinks the configs into it. Safe to re-run; works as root or with sudo.
+
+```sh
+bash linux-setup.sh                    # e.g. on a new VM
+UPDATE_TOOLS=1 bash linux-setup.sh     # also upgrade fzf/lazygit/rg to the latest release
+```
+
+On my Proxmox host and its containers it's run by the Ansible playbook `ansible/dotfiles.yml` in my `homelab-ops` repo, which reads the script's output. When changing the script, keep these compatible (or change the playbook with them):
+
+- exit code 0 = success, anything else = failed
+- the last line is `CHANGES: <n>`, the number of things the run changed (no colors): report every change with `changed()`, not `ok()`; without the line the playbook marks the run FAILED
+- warnings go to stderr as lines starting with ` !! ` (`warn()`), the playbook counts them
+- the `### Summary` header: the playbook shows the output from there on
+- the env vars `CT_ID`, `PROXMOX_HOST`, `UPDATE_TOOLS`
+
 ## License
 
 MIT - see [LICENSE](LICENSE) file

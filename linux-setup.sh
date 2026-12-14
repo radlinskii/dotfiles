@@ -4,16 +4,21 @@
 #
 #   CT_ID=<id> PROXMOX_HOST=<host> bash linux-setup.sh   # from `pct exec`
 #   UPDATE_TOOLS=1 bash linux-setup.sh                    # also upgrade fzf/lazygit/rg to latest
+#
+# Also run by Ansible (homelab-ops ansible/dotfiles.yml), which reads this script's output: before
+# changing messages, exit codes or env vars, see "Linux servers and containers" in README.md.
 set -euo pipefail
 
 # Never open a pager (git log/diff would wait for `q` when run from a terminal).
 export GIT_PAGER=cat PAGER=cat
 
 WARNINGS=()
+CHANGES=()
 step() { printf '\n\033[1;35m### %s\033[0m\n' "$*"; }                 # section header
 log()  { printf '\033[1;34m==> %s\033[0m\n' "$*"; }                   # doing something
 ok()   { printf '\033[1;32m OK %s\033[0m\n' "$*"; }                   # already in place / done
 warn() { printf '\033[1;33m !! %s\033[0m\n' "$*" >&2; WARNINGS+=("$*"); }
+changed() { ok "$*"; CHANGES+=("$*"); }                                # something was changed
 
 # ---------------------------------------------------------------- 0. environment
 step "Environment"
@@ -76,7 +81,7 @@ apt_install_available() {
         fi
         log "installing: ${to_install[*]}"
         "${APT[@]}" install --no-install-recommends "${to_install[@]}"
-        ok "installed: ${to_install[*]}"
+        changed "installed: ${to_install[*]}"
     fi
 }
 
@@ -134,7 +139,7 @@ ensure_tool() {
     fi
     "install_$cmd"
     hash -r
-    ok "$cmd $("${cmd}_version" 2>/dev/null || echo '?') at $(command -v "$cmd")"
+    changed "$cmd $("${cmd}_version" 2>/dev/null || echo '?') at $(command -v "$cmd")"
 }
 
 # link_if_missing TARGET_CMD LINK_NAME  (Debian ships fd/bat as fdfind/batcat)
@@ -143,7 +148,7 @@ link_if_missing() {
         ok "$2 -> $(readlink -f "$(command -v "$2")")"
     elif command -v "$1" &>/dev/null; then
         ln -sf "$(command -v "$1")" "$HOME/.local/bin/$2"
-        ok "linked $HOME/.local/bin/$2 -> $(command -v "$1")"
+        changed "linked $HOME/.local/bin/$2 -> $(command -v "$1")"
     else
         warn "neither $2 nor $1 found, no $2 command"
     fi
@@ -155,7 +160,7 @@ clone_if_missing() {
     else
         log "cloning $1"
         git clone -q --depth 1 "$1" "$2"
-        ok "$(basename "$2") cloned to $2"
+        changed "$(basename "$2") cloned to $2"
     fi
 }
 
@@ -185,7 +190,7 @@ else
         # Ubuntu: locale-gen takes the name
         $SUDO locale-gen "$WANT_LOCALE" >/dev/null
     fi
-    if has_locale; then ok "$WANT_LOCALE generated"
+    if has_locale; then changed "$WANT_LOCALE generated"
     else warn "$WANT_LOCALE still missing after locale-gen (locale -a)"; fi
 fi
 
@@ -196,7 +201,7 @@ NVIM_LOCK=nvim_config/nvim-pack-lock.json   # relative to REPO_DIR
 if [ ! -d "$REPO_DIR/.git" ]; then
     log "cloning dotfiles (branch proxmox) to $REPO_DIR"
     git clone -q --branch proxmox https://github.com/radlinskii/dotfiles.git "$REPO_DIR"
-    ok "cloned at $(git -C "$REPO_DIR" log -1 --format='%h %s')"
+    changed "cloned at $(git -C "$REPO_DIR" log -1 --format='%h %s')"
 else
     # The clone here only mirrors the proxmox branch, which gets rebased onto main and
     # force-pushed, so a plain pull often can't fast-forward. With a clean working tree
@@ -209,7 +214,7 @@ else
     # The repo's lockfile is the source of truth; plugins are synced to it in the "Neovim plugins" step.
     if [ -n "$(g status --porcelain -- "$NVIM_LOCK")" ]; then
         g checkout -q -- "$NVIM_LOCK"
-        ok "discarded local changes to $NVIM_LOCK (plugins get synced to the repo's lockfile later)"
+        changed "discarded local changes to $NVIM_LOCK (plugins get synced to the repo's lockfile later)"
     fi
     dirty=$(g status --porcelain --untracked-files=no)
     if g merge-base --is-ancestor HEAD "$upstream"; then
@@ -221,12 +226,12 @@ else
         fi
         after=$(g rev-parse --short HEAD)
         if [ "$before" = "$after" ]; then ok "$REPO_DIR up to date ($after)"
-        else ok "$REPO_DIR updated $before -> $after"; fi
+        else changed "$REPO_DIR updated $before -> $after"; fi
     elif [ -z "$dirty" ]; then
         backup="backup/$(date +%Y%m%d-%H%M%S)"
         g branch "$backup"
         g reset -q --hard "$upstream"
-        ok "$upstream was rewritten (rebase/force-push): moved $before -> $(g rev-parse --short HEAD)"
+        changed "$upstream was rewritten (rebase/force-push): moved $before -> $(g rev-parse --short HEAD)"
         ok "old state kept as branch $backup; commits it had that aren't on $upstream:"
         g log --format='      %h %s' "$upstream..$backup"
     else
@@ -265,7 +270,7 @@ if [ -z "$ZSH_BIN" ]; then
 elif [ "$current_shell" = "$ZSH_BIN" ]; then
     ok "login shell is already $ZSH_BIN"
 elif $SUDO chsh -s "$ZSH_BIN" "$(id -un)"; then
-    ok "login shell changed $current_shell -> $ZSH_BIN"
+    changed "login shell changed $current_shell -> $ZSH_BIN"
 else
     warn "chsh failed, change the login shell manually (currently $current_shell)"
 fi
@@ -277,7 +282,7 @@ if [ -d "$HOME/.oh-my-zsh" ]; then
 else
     log "installing oh-my-zsh"
     sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-    ok "oh-my-zsh installed"
+    changed "oh-my-zsh installed"
 fi
 
 ZSH_CUSTOM="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"
@@ -291,7 +296,7 @@ if [ -f "$HOME/.cspell.json" ]; then
     ok "$HOME/.cspell.json exists"
 else
     echo '{"flagWords":[],"version":"0.2","words":[]}' > "$HOME/.cspell.json"
-    ok "created $HOME/.cspell.json"
+    changed "created $HOME/.cspell.json"
 fi
 
 # ---------------------------------------------------------------- 6. symlink configs
@@ -312,20 +317,21 @@ else
 fi
 set +u   # nvm isn't `set -u` safe
 . "$NVM_DIR/nvm.sh"
-ok "nvm $(nvm --version) $nvm_status at $NVM_DIR"
+if [ "$nvm_status" = installed ]; then changed "nvm $(nvm --version) installed at $NVM_DIR"
+else ok "nvm $(nvm --version) already at $NVM_DIR"; fi
 if nvm ls default &>/dev/null; then
     ok "Node $(node --version) already installed (nvm default)"
 else
     log "installing Node LTS"
     nvm install --lts
-    ok "Node $(node --version) installed"
+    changed "Node $(node --version) installed"
 fi
 if npm ls -g tree-sitter-cli &>/dev/null; then
     ok "tree-sitter CLI $(tree-sitter --version 2>/dev/null | awk '{print $2}') already installed"
 else
     log "installing tree-sitter CLI"
     npm install -g tree-sitter-cli
-    ok "tree-sitter CLI $(tree-sitter --version 2>/dev/null | awk '{print $2}') installed"
+    changed "tree-sitter CLI $(tree-sitter --version 2>/dev/null | awk '{print $2}') installed"
 fi
 set -u
 
@@ -342,7 +348,7 @@ else
     $SUDO mkdir -p /opt/nvim
     curl -fsSL "https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/nvim-linux-$ARCH_NVIM.tar.gz" \
         | $SUDO tar xzf - -C /opt/nvim --strip-components=1
-    ok "$(/opt/nvim/bin/nvim --version | head -n1) installed at /opt/nvim"
+    changed "$(/opt/nvim/bin/nvim --version | head -n1) installed at /opt/nvim"
 fi
 
 # ---------------------------------------------------------------- 9. XDG_RUNTIME_DIR for nvim
@@ -356,13 +362,13 @@ if [ "$(cat "$tmpfiles_conf" 2>/dev/null)" = "$tmpfiles_line" ]; then
     ok "$tmpfiles_conf already set"
 else
     echo "$tmpfiles_line" | $SUDO tee "$tmpfiles_conf" >/dev/null
-    ok "wrote $tmpfiles_conf (recreates /run/user/$uid at boot)"
+    changed "wrote $tmpfiles_conf (recreates /run/user/$uid at boot)"
 fi
 if [ -d "/run/user/$uid" ]; then
     ok "/run/user/$uid exists"
 else
     $SUDO install -d -m 0700 -o "$user" -g "$group" "/run/user/$uid"
-    ok "created /run/user/$uid"
+    changed "created /run/user/$uid"
 fi
 
 # ---------------------------------------------------------------- 9b. Neovim plugins
@@ -387,9 +393,14 @@ fi
 # ---------------------------------------------------------------- 10. Proxmox prompt info
 step "Proxmox prompt"
 if [ -n "${CT_ID:-}" ] && [ -n "${PROXMOX_HOST:-}" ]; then
-    printf 'export PROXMOX_CT_ID=%s\nexport PROXMOX_HOST=%s\n' "$CT_ID" "$PROXMOX_HOST" \
-        | $SUDO tee /etc/profile.d/proxmox-prompt.sh >/dev/null
-    ok "wrote /etc/profile.d/proxmox-prompt.sh (CT $CT_ID @ $PROXMOX_HOST)"
+    prompt_file=/etc/profile.d/proxmox-prompt.sh
+    prompt_content=$(printf 'export PROXMOX_CT_ID=%s\nexport PROXMOX_HOST=%s' "$CT_ID" "$PROXMOX_HOST")
+    if [ "$(cat "$prompt_file" 2>/dev/null)" = "$prompt_content" ]; then
+        ok "$prompt_file already set (CT $CT_ID @ $PROXMOX_HOST)"
+    else
+        printf '%s\n' "$prompt_content" | $SUDO tee "$prompt_file" >/dev/null
+        changed "wrote $prompt_file (CT $CT_ID @ $PROXMOX_HOST)"
+    fi
 else
     ok "skipped (CT_ID / PROXMOX_HOST not set)"
 fi
@@ -413,4 +424,10 @@ if [ ${#WARNINGS[@]} -gt 0 ]; then
     printf '\n\033[1;33m%d warning(s):\033[0m\n' "${#WARNINGS[@]}"
     printf '  - %s\n' "${WARNINGS[@]}"
 fi
+if [ ${#CHANGES[@]} -gt 0 ]; then
+    printf '\n%d change(s):\n' "${#CHANGES[@]}"
+    printf '  - %s\n' "${CHANGES[@]}"
+fi
 printf '\n\033[1;32mSetup finished successfully!\033[0m Log out and back in (or run: exec zsh).\n'
+# Machine-readable, read by homelab-ops ansible/dotfiles.yml: keep it the last line, without colors.
+printf 'CHANGES: %d\n' "${#CHANGES[@]}"
